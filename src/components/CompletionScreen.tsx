@@ -6,6 +6,7 @@ const CompletionScreen = ({ formData }) => {
   const [isAnimating, setIsAnimating] = useState(false);
   const [progress, setProgress] = useState(0);
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
+  const [downloadFormat, setDownloadFormat] = useState<'pdf' | 'json'>('pdf');
 
   useEffect(() => {
     setIsAnimating(true);
@@ -507,33 +508,87 @@ const CompletionScreen = ({ formData }) => {
           </div>
         </div>
 
-        {/* Action Buttons */}
-        <div className="flex flex-col sm:flex-row gap-4 justify-center mb-4">
-          {/* Download PDF Report — primary action */}
-          <button
-            onClick={handleDownloadPdf}
-            disabled={isGeneratingPdf}
-            className="group relative flex items-center justify-center space-x-3 px-8 py-4 bg-white/10 hover:bg-white/20 border border-white/20 rounded-xl text-white font-medium transition-all duration-300 hover:scale-[1.03] shadow-[inset_0_-4px_8px_#ffffff1f] hover:shadow-[inset_0_-6px_12px_#ffffff2f]"
-          >
-            <FileText className="w-5 h-5" />
-            <span>{isGeneratingPdf ? 'Generating…' : 'Download PDF Report'}</span>
-            <div className="absolute -inset-px rounded-xl bg-gradient-to-b from-white/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none"></div>
-          </button>
-        </div>
+        {/* Export Configuration Card */}
+        <div className="bg-white/[0.02] border border-white/10 rounded-2xl p-8 mb-8 backdrop-blur-sm">
+          <h3 className="text-lg font-medium text-white mb-2">Export Configuration</h3>
+          <p className="text-white/50 text-sm font-light mb-6">Choose your preferred format to download all onboarding data</p>
 
-        <div className="flex flex-col sm:flex-row gap-4 justify-center mb-8">
-          <button
-            onClick={handleDownloadConfig}
-            className="flex items-center justify-center space-x-2 px-6 py-3 bg-white/[0.02] hover:bg-white/[0.04] border border-white/10 rounded-lg text-white/80 transition-all duration-300 font-light"
-          >
-            <Download className="w-4 h-4" />
-            <span>Download JSON Config</span>
-          </button>
+          {/* Format Picker */}
+          <div className="flex justify-center mb-6">
+            <div className="inline-flex bg-white/[0.04] rounded-xl p-1.5 border border-white/10">
+              {/* PDF Option */}
+              <button
+                onClick={() => setDownloadFormat('pdf')}
+                className={`relative flex items-center space-x-3 px-6 py-3 rounded-lg transition-all duration-300 ${
+                  downloadFormat === 'pdf'
+                    ? 'bg-white/15 border border-white/20 shadow-lg shadow-white/5'
+                    : 'text-white/50 hover:text-white/80 border border-transparent'
+                }`}
+              >
+                <FileText className={`w-5 h-5 transition-colors duration-300 ${downloadFormat === 'pdf' ? 'text-white' : 'text-white/50'}`} />
+                <div className="text-left">
+                  <div className={`text-sm font-medium transition-colors duration-300 ${downloadFormat === 'pdf' ? 'text-white' : 'text-white/60'}`}>
+                    PDF Report
+                  </div>
+                  <div className={`text-xs font-light transition-colors duration-300 ${downloadFormat === 'pdf' ? 'text-white/60' : 'text-white/40'}`}>
+                    Formatted document
+                  </div>
+                </div>
+                {downloadFormat === 'pdf' && (
+                  <span className="ml-2 px-1.5 py-0.5 text-[10px] font-medium bg-green-500/20 text-green-400 rounded-full border border-green-500/30">
+                    REC
+                  </span>
+                )}
+              </button>
 
-          <button className="flex items-center justify-center space-x-2 px-8 py-3 bg-white/[0.02] hover:bg-white/[0.04] border border-white/10 rounded-lg text-white/80 font-light transition-all duration-300">
-            <span>Access Dashboard</span>
-            <ArrowRight className="w-4 h-4" />
-          </button>
+              {/* Divider */}
+              <div className="w-px bg-white/10 mx-1 my-2"></div>
+
+              {/* JSON Option */}
+              <button
+                onClick={() => setDownloadFormat('json')}
+                className={`relative flex items-center space-x-3 px-6 py-3 rounded-lg transition-all duration-300 ${
+                  downloadFormat === 'json'
+                    ? 'bg-white/15 border border-white/20 shadow-lg shadow-white/5'
+                    : 'text-white/50 hover:text-white/80 border border-transparent'
+                }`}
+              >
+                <Download className={`w-5 h-5 transition-colors duration-300 ${downloadFormat === 'json' ? 'text-white' : 'text-white/50'}`} />
+                <div className="text-left">
+                  <div className={`text-sm font-medium transition-colors duration-300 ${downloadFormat === 'json' ? 'text-white' : 'text-white/60'}`}>
+                    JSON Data
+                  </div>
+                  <div className={`text-xs font-light transition-colors duration-300 ${downloadFormat === 'json' ? 'text-white/60' : 'text-white/40'}`}>
+                    Raw configuration
+                  </div>
+                </div>
+              </button>
+            </div>
+          </div>
+
+          {/* Download Button */}
+          <div className="flex justify-center gap-4">
+            <button
+              onClick={downloadFormat === 'pdf' ? handleDownloadPdf : handleDownloadConfig}
+              disabled={isGeneratingPdf}
+              className="group relative flex items-center justify-center space-x-3 px-10 py-4 bg-white/10 hover:bg-white/20 border border-white/20 rounded-xl text-white font-medium transition-all duration-300 hover:scale-[1.03] shadow-[inset_0_-4px_8px_#ffffff1f] hover:shadow-[inset_0_-6px_12px_#ffffff2f]"
+            >
+              {downloadFormat === 'pdf' ? <FileText className="w-5 h-5" /> : <Download className="w-5 h-5" />}
+              <span>
+                {isGeneratingPdf
+                  ? 'Generating…'
+                  : downloadFormat === 'pdf'
+                  ? 'Download PDF Report'
+                  : 'Download JSON File'}
+              </span>
+              <div className="absolute -inset-px rounded-xl bg-gradient-to-b from-white/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none"></div>
+            </button>
+
+            <button className="flex items-center justify-center space-x-2 px-8 py-4 bg-white/[0.02] hover:bg-white/[0.04] border border-white/10 rounded-xl text-white/80 font-light transition-all duration-300 hover:scale-[1.02]">
+              <span>Access Dashboard</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         {/* Technical Details */}
