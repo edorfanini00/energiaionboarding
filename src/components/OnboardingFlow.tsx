@@ -13,26 +13,52 @@ import UtilityBillsScreen from './UtilityBillsScreen';
 import BuildingPropertiesScreen from './BuildingPropertiesScreen';
 import StepScreen from './StepScreen';
 import CompletionScreen from './CompletionScreen';
+import type { ConnectedFlow } from '../connected/answers';
 
-const OnboardingFlow = () => {
-  const [currentStep, setCurrentStep] = useState(0);
+// Simulate discovered devices from BACnet discovery
+const mockDiscoveredDevices = [
+  { id: 'VAV-001', name: 'VAV Box - Conference Room A', type: 'VAV', status: 'Online', description: 'Variable Air Volume Box' },
+  { id: 'VAV-002', name: 'VAV Box - Open Office', type: 'VAV', status: 'Online', description: 'Variable Air Volume Box' },
+  { id: 'VAV-003', name: 'VAV Box - Break Room', type: 'VAV', status: 'Online', description: 'Variable Air Volume Box' },
+  { id: 'VAV-004', name: 'VAV Box - Lobby', type: 'VAV', status: 'Online', description: 'Variable Air Volume Box' },
+  { id: 'FCU-001', name: 'Fan Coil Unit - Office 101', type: 'FCU', status: 'Online', description: 'Fan Coil Unit' },
+  { id: 'FCU-002', name: 'Fan Coil Unit - Office 102', type: 'FCU', status: 'Online', description: 'Fan Coil Unit' },
+  { id: 'FCU-003', name: 'Fan Coil Unit - Server Room', type: 'FCU', status: 'Online', description: 'Fan Coil Unit' },
+  { id: 'FCU-004', name: 'Fan Coil Unit - Storage', type: 'FCU', status: 'Online', description: 'Fan Coil Unit' }
+];
+
+// `connected` is set only when the app runs on a server (src/connected). It saves each screen before the next one opens
+// and gives the screen and answers to resume from. Without it, the flow runs in the browser alone.
+const OnboardingFlow = ({ connected }: { connected?: ConnectedFlow }) => {
+  const resume = connected?.resume;
+  const resumeAt = (screen) => resume?.screen === screen;
+  const systemsOf = (...types) => (resume?.devices || []).filter(system => types.includes(system.type));
+  const onSave = (screen, advance) => connected ? (data) => connected.save(screen, data, advance) : advance;
+  const [currentStep, setCurrentStep] = useState(() => {
+    if (!resume) return 0;
+    return { building: 1, devices: 1, airhandler: 1, chiller: 1, boiler: 1, training: 3, complete: 4 }[resume.screen] || 2;
+  });
   const [showLoading, setShowLoading] = useState(false);
-  const [showDeviceConnection, setShowDeviceConnection] = useState(false);
-  const [showBoilerConfiguration, setShowBoilerConfiguration] = useState(false);
-  const [showAirHandlerConfiguration, setShowAirHandlerConfiguration] = useState(false);
-  const [showChillerConfiguration, setShowChillerConfiguration] = useState(false);
-  const [showDeviceMapping, setShowDeviceMapping] = useState(false);
-  const [showHistoricalData, setShowHistoricalData] = useState(false);
-  const [showWeatherIntegration, setShowWeatherIntegration] = useState(false);
-  const [showOccupancyConfiguration, setShowOccupancyConfiguration] = useState(false);
-  const [showUtilityBills, setShowUtilityBills] = useState(false);
-  const [showBuildingProperties, setShowBuildingProperties] = useState(false);
-  const [formData, setFormData] = useState({});
-  const [discoveredDevices, setDiscoveredDevices] = useState([]);
-  const [detectedBoilers, setDetectedBoilers] = useState([]);
-  const [detectedAirHandlers, setDetectedAirHandlers] = useState([]);
-  const [detectedChillers, setDetectedChillers] = useState([]);
-  const [configurationFlow, setConfigurationFlow] = useState([]); // Track the flow sequence
+  const [showDeviceConnection, setShowDeviceConnection] = useState(resumeAt('devices'));
+  const [showBoilerConfiguration, setShowBoilerConfiguration] = useState(resumeAt('boiler'));
+  const [showAirHandlerConfiguration, setShowAirHandlerConfiguration] = useState(resumeAt('airhandler'));
+  const [showChillerConfiguration, setShowChillerConfiguration] = useState(resumeAt('chiller'));
+  const [showDeviceMapping, setShowDeviceMapping] = useState(resumeAt('mapping'));
+  const [showHistoricalData, setShowHistoricalData] = useState(resumeAt('historical'));
+  const [showWeatherIntegration, setShowWeatherIntegration] = useState(resumeAt('weather'));
+  const [showOccupancyConfiguration, setShowOccupancyConfiguration] = useState(resumeAt('occupancy'));
+  const [showUtilityBills, setShowUtilityBills] = useState(resumeAt('utility'));
+  const [showBuildingProperties, setShowBuildingProperties] = useState(resumeAt('properties'));
+  const [formData, setFormData] = useState(resume?.formData || {});
+  const [discoveredDevices, setDiscoveredDevices] = useState(resume?.mapping ? mockDiscoveredDevices : resume?.devices || []);
+  const [detectedBoilers, setDetectedBoilers] = useState(systemsOf('Boiler'));
+  const [detectedAirHandlers, setDetectedAirHandlers] = useState(systemsOf('AHU', 'RTU'));
+  const [detectedChillers, setDetectedChillers] = useState(systemsOf('Chiller'));
+  const [configurationFlow, setConfigurationFlow] = useState(() => [ // Track the flow sequence
+    ...(systemsOf('AHU', 'RTU').length > 0 ? ['airhandler'] : []),
+    ...(systemsOf('Chiller').length > 0 ? ['chiller'] : []),
+    ...(systemsOf('Boiler').length > 0 ? ['boiler'] : [])
+  ]);
 
   const steps = [
     {
@@ -46,7 +72,7 @@ const OnboardingFlow = () => {
         { name: "squareFootage", label: "Square Footage", type: "number", required: false, placeholder: "Enter total square footage" },
         { name: "hvacSystemType", label: "Primary HVAC System Type", type: "checkbox", options: ["RTU", "AHU + VAV", "Fan Coil", "Chiller + Boiler", "VRF", "Split System", "Heat Pump", "Other"], required: false },
         { name: "occupancyType", label: "Occupancy Type", type: "select", options: ["Office", "School", "Retail", "Lab", "Hotel", "Residential", "Healthcare", "Manufacturing", "Warehouse", "Other"], required: false },
-        { name: "timezone", label: "Timezone", type: "select", options: ["UTC-8 (PST)", "UTC-7 (MST)", "UTC-6 (CST)", "UTC-5 (EST)", "UTC-4 (AST)"], required: false }
+        { name: "timezone", label: "Timezone", type: "select", options: connected ? connected.timezones : ["UTC-8 (PST)", "UTC-7 (MST)", "UTC-6 (CST)", "UTC-5 (EST)", "UTC-4 (AST)"], required: false }
       ]
     },
     {
@@ -91,18 +117,6 @@ const OnboardingFlow = () => {
     
     // After step 2 (Building Schematics), show device mapping
     if (currentStep === 2) {
-      // Simulate discovered devices from BACnet discovery
-      const mockDiscoveredDevices = [
-        { id: 'VAV-001', name: 'VAV Box - Conference Room A', type: 'VAV', status: 'Online', description: 'Variable Air Volume Box' },
-        { id: 'VAV-002', name: 'VAV Box - Open Office', type: 'VAV', status: 'Online', description: 'Variable Air Volume Box' },
-        { id: 'VAV-003', name: 'VAV Box - Break Room', type: 'VAV', status: 'Online', description: 'Variable Air Volume Box' },
-        { id: 'VAV-004', name: 'VAV Box - Lobby', type: 'VAV', status: 'Online', description: 'Variable Air Volume Box' },
-        { id: 'FCU-001', name: 'Fan Coil Unit - Office 101', type: 'FCU', status: 'Online', description: 'Fan Coil Unit' },
-        { id: 'FCU-002', name: 'Fan Coil Unit - Office 102', type: 'FCU', status: 'Online', description: 'Fan Coil Unit' },
-        { id: 'FCU-003', name: 'Fan Coil Unit - Server Room', type: 'FCU', status: 'Online', description: 'Fan Coil Unit' },
-        { id: 'FCU-004', name: 'Fan Coil Unit - Storage', type: 'FCU', status: 'Online', description: 'Fan Coil Unit' }
-      ];
-      
       setDiscoveredDevices(mockDiscoveredDevices);
       setShowDeviceMapping(true);
       return;
@@ -366,7 +380,7 @@ const OnboardingFlow = () => {
     const shouldShowDiscoveryComplete = discoveredDevices.length > 0 || detectedBoilers.length > 0;
     return (
       <DeviceConnectionScreen 
-        onComplete={handleDeviceConnectionComplete} 
+        onComplete={onSave('devices', handleDeviceConnectionComplete)} 
         initialStep={shouldShowDiscoveryComplete ? 'discovery-complete' : 'instructions'}
       />
     );
@@ -375,7 +389,7 @@ const OnboardingFlow = () => {
   if (showBoilerConfiguration) {
     return (
       <BoilerConfigurationScreen 
-        onComplete={handleBoilerConfigurationComplete}
+        onComplete={onSave('boiler', handleBoilerConfigurationComplete)}
         onBack={handleBack}
         formData={formData}
         detectedBoilers={detectedBoilers}
@@ -386,7 +400,7 @@ const OnboardingFlow = () => {
   if (showAirHandlerConfiguration) {
     return (
       <AirHandlerConfigurationScreen 
-        onComplete={handleAirHandlerConfigurationComplete}
+        onComplete={onSave('airhandler', handleAirHandlerConfigurationComplete)}
         onBack={handleBack}
         formData={formData}
         detectedAirHandlers={detectedAirHandlers}
@@ -397,7 +411,7 @@ const OnboardingFlow = () => {
   if (showChillerConfiguration) {
     return (
       <ChillerConfigurationScreen 
-        onComplete={handleChillerConfigurationComplete}
+        onComplete={onSave('chiller', handleChillerConfigurationComplete)}
         onBack={handleBack}
         formData={formData}
         detectedChillers={detectedChillers}
@@ -408,7 +422,7 @@ const OnboardingFlow = () => {
   if (showDeviceMapping) {
     return (
       <DeviceRoomMappingScreen 
-        onComplete={handleDeviceMappingComplete}
+        onComplete={onSave('mapping', handleDeviceMappingComplete)}
         onBack={handleBack}
         discoveredDevices={discoveredDevices}
       />
@@ -418,7 +432,7 @@ const OnboardingFlow = () => {
   if (showHistoricalData) {
     return (
       <HistoricalDataScreen
-        onComplete={handleHistoricalDataComplete}
+        onComplete={onSave('historical', handleHistoricalDataComplete)}
         onBack={handleBack}
         formData={formData}
       />
@@ -428,7 +442,7 @@ const OnboardingFlow = () => {
   if (showWeatherIntegration) {
     return (
       <WeatherIntegrationScreen
-        onComplete={handleWeatherIntegrationComplete}
+        onComplete={onSave('weather', handleWeatherIntegrationComplete)}
         onBack={handleBack}
         formData={formData}
       />
@@ -438,7 +452,7 @@ const OnboardingFlow = () => {
   if (showOccupancyConfiguration) {
     return (
       <OccupancyConfigurationScreen
-        onComplete={handleOccupancyConfigurationComplete}
+        onComplete={onSave('occupancy', handleOccupancyConfigurationComplete)}
         onBack={handleBack}
         formData={formData}
       />
@@ -448,7 +462,7 @@ const OnboardingFlow = () => {
   if (showUtilityBills) {
     return (
       <UtilityBillsScreen
-        onComplete={handleUtilityBillsComplete}
+        onComplete={onSave('utility', handleUtilityBillsComplete)}
         onBack={handleBack}
         formData={formData}
       />
@@ -458,7 +472,7 @@ const OnboardingFlow = () => {
   if (showBuildingProperties) {
     return (
       <BuildingPropertiesScreen
-        onComplete={handleBuildingPropertiesComplete}
+        onComplete={onSave('properties', handleBuildingPropertiesComplete)}
         onBack={handleBack}
         formData={formData}
       />
@@ -466,7 +480,7 @@ const OnboardingFlow = () => {
   }
 
   if (currentStep > steps.length) {
-    return <CompletionScreen formData={formData} />;
+    return connected ? connected.completion : <CompletionScreen formData={formData} />;
   }
 
   return (
@@ -474,7 +488,7 @@ const OnboardingFlow = () => {
       step={steps[currentStep - 1]}
       currentStep={currentStep}
       totalSteps={steps.length}
-      onNext={handleNext}
+      onNext={onSave({ 1: 'building', 2: 'schematics', 3: 'training' }[currentStep], handleNext)}
       onBack={handleBack}
       formData={formData}
     />

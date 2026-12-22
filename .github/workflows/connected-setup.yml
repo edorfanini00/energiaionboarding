@@ -1,0 +1,32 @@
+name: Connected setup
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: connected-setup-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    name: Unit tests, lint and build
+    runs-on: ubicloud-standard-2
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Use the runner's own Node 22
+        run: |
+          node_dir=$(ls -d "$RUNNER_TOOL_CACHE"/node/22.*/x64/bin | sort -V | tail -1)
+          echo "$node_dir" >> "$GITHUB_PATH"
+          "$node_dir/node" --version
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - run: npx eslint src/connected vite.config.ts tests
+      - name: Build without and with the API
+        run: |
+          npm run build
+          VITE_ENERGIA_API_BASE=/api/v1 npm run build
