@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   cloud-setup:
-    runs-on: ubicloud-standard-2
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     # Drop the runner's own environment: the checks may use only what the script left in ~/.bashrc.
     env:
