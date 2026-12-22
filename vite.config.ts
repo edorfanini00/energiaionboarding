@@ -2,6 +2,9 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
 
+// Local preview only: pass /api to a preview API on this machine, when one is named.
+const proxy = process.env.ENERGIA_PREVIEW_API ? { '/api': { target: process.env.ENERGIA_PREVIEW_API } } : undefined;
+
 // https://vitejs.dev/config/
 export default defineConfig({
   plugins: [react()],
@@ -35,6 +38,8 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: false,
-    host: true
-  }
+    host: true,
+    proxy
+  },
+  preview: { proxy }
 });
