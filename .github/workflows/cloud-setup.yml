@@ -1,0 +1,73 @@
+name: cloud-setup
+
+# Proves scripts/cloud-setup.sh on a hosted Linux runner. Runs only when the script or this file
+# changes. No caches, so the time is a cold install.
+on:
+  push:
+    paths:
+      - scripts/cloud-setup.sh
+      - .github/workflows/cloud-setup.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloud-setup-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cloud-setup:
+    runs-on: ubicloud-standard-2
+    timeout-minutes: 30
+    # Drop the runner's own environment: the checks may use only what the script left in ~/.bashrc.
+    env:
+      FRESH: env -i HOME=/home/runner USER=runner LANG=C.UTF-8 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Run scripts/cloud-setup.sh
+        run: |
+          start=$(date +%s)
+          bash scripts/cloud-setup.sh
+          secs=$(( $(date +%s) - start ))
+          {
+            echo "### cloud-setup.sh took ${secs}s"
+            echo '```'
+            cat "/etc/energiaionboarding-linux.marker"
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$secs" -gt 300 ]; then
+            echo "::warning::setup took ${secs}s, over the limit of about 300s for a cached Claude environment"
+          fi
+          if grep '^gap: ' "/etc/energiaionboarding-linux.marker"; then
+            echo "::error::setup finished with gaps"
+            exit 1
+          fi
+
+      - name: Build
+        run: |
+          $FRESH bash -c '
+            . ~/.bashrc
+            set -euo pipefail
+            node -v | grep "^v22[.]"
+            npm run build
+          '
+
+      - name: The built app is served
+        run: |
+          $FRESH bash -c '
+            . ~/.bashrc
+            set -euo pipefail
+            npx vite preview --host 127.0.0.1 --port 4873 > /tmp/preview.log 2>&1 &
+            trap "kill $!" EXIT
+            curl -fsS --retry 30 --retry-delay 1 --retry-connrefused http://127.0.0.1:4873/ | grep -o "/assets/[^\"]*[.]js" | head -1 > /tmp/asset
+            curl -fsS -o /dev/null "http://127.0.0.1:4873$(cat /tmp/asset)"
+          '
+
+      - name: A second run changes nothing
+        run: |
+          cp ~/.bashrc "$RUNNER_TEMP/bashrc"
+          bash scripts/cloud-setup.sh
+          cmp ~/.bashrc "$RUNNER_TEMP/bashrc"
